@@ -53,6 +53,11 @@ button,input,select{font:inherit;color:inherit}
 .sayac-ust span{font-size:17px;font-weight:700;color:rgba(255,255,255,.95)}
 .cubuk{height:16px;border-radius:999px;background:rgba(30,18,54,.28);margin-top:12px;overflow:hidden}
 .cubuk i{display:block;height:100%;width:0;border-radius:999px;background:#fff;transition:width 1.2s var(--yay)}
+.kademeler{list-style:none;display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0}
+.kademeler li{display:flex;align-items:center;gap:4px;padding:3px 10px;border-radius:999px;border:1.5px solid rgba(255,255,255,.4);font-size:13px;font-weight:700;color:rgba(255,255,255,.9);font-variant-numeric:tabular-nums}
+.kademeler li.gecti{background:#fff;border-color:#fff;color:var(--murekkep)}
+.kademeler li.simdi{border-color:#fff;color:#fff}
+.kademeler svg{width:13px;height:13px;flex:none}
 .sayac small{display:block;margin-top:8px;font-size:14.5px;color:rgba(255,255,255,.92)}
 
 /* kart */
@@ -142,8 +147,9 @@ button,input,select{font:inherit;color:inherit}
     <h1 id="baslik">İlk 1000 sporcudan biri ol.</h1>
     <p>FittDate, antrenman partnerini sporuna göre bulduğun uygulama. 1000 kişi olunca çıkıyoruz; şimdi listeye yazılana <b>1 hafta Gold hediye</b>.</p>
     <div class="sayac" id="sayac" hidden>
-      <div class="sayac-ust"><b id="sayi">0</b><span id="hedefYazi">/ 1000 sporcu listede</span></div>
-      <div class="cubuk" role="progressbar" aria-labelledby="hedefYazi" aria-valuemin="0" aria-valuemax="1000" aria-valuenow="0" id="cubuk"><i id="dolgu"></i></div>
+      <div class="sayac-ust"><b id="sayi">0</b><span id="hedefYazi">/ 100 sporcu listede</span></div>
+      <div class="cubuk" role="progressbar" aria-labelledby="hedefYazi" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="cubuk"><i id="dolgu"></i></div>
+      <ol class="kademeler" id="kademeler" aria-label="Hedefler"></ol>
       <small id="kalan"></small>
     </div>
   </section>
@@ -303,20 +309,38 @@ button,input,select{font:inherit;color:inherit}
   var baglanti = function (k) { return "fittdate://erken?kod=" + encodeURIComponent(k); };
 
   // ── sayaç
+  // Kademeli hedef: sayı her zaman gerçek kayıt sayısıdır; çubuk sıradaki ara hedefe göre dolar.
+  // Son hedef (çıkış) sunucudan gelir; ara hedefler aşağıdadır.
+  var KADEMELER = [100, 250, 500];
+  // Sayfanın her yerinde aynı yazım: 1000 (binlik ayraç ancak 10.000 ve üstünde)
+  var tr = function (x) { return x < 10000 ? String(x) : x.toLocaleString("tr-TR"); };
+  var TIK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
   function sayaciGoster(d) {
     if (!d || typeof d.sayi !== "number") return;
-    var hedef = d.hedef || 1000, n = d.sayi, oran = Math.min(1, n / hedef);
+    var hedef = d.hedef || 1000, n = d.sayi;
+    var adimlar = KADEMELER.filter(function (k) { return k < hedef; }).concat([hedef]);
+    var kademe = hedef;
+    for (var i = 0; i < adimlar.length; i++) { if (n < adimlar[i]) { kademe = adimlar[i]; break; } }
+    var oran = Math.min(1, n / kademe);
     $("sayac").hidden = false;
-    $("hedefYazi").textContent = "/ " + hedef.toLocaleString("tr-TR") + " sporcu listede";
-    $("cubuk").setAttribute("aria-valuemax", hedef);
-    $("cubuk").setAttribute("aria-valuenow", Math.min(n, hedef));
-    $("kalan").textContent = d.acik === false ? "Erken kayıt kapandı." : n >= hedef ? "Hedefe ulaştık. Çıkış çok yakın; liste hâlâ açık." : "Çıkışa " + (hedef - n).toLocaleString("tr-TR") + " kişi kaldı.";
+    $("hedefYazi").textContent = "/ " + tr(kademe) + " sporcu listede";
+    $("cubuk").setAttribute("aria-valuemax", kademe);
+    $("cubuk").setAttribute("aria-valuenow", Math.min(n, kademe));
+    $("kademeler").innerHTML = adimlar.map(function (k) {
+      if (n >= k) return '<li class="gecti">' + TIK + tr(k) + '<span class="gizli"> geçildi</span></li>';
+      return '<li' + (k === kademe ? ' class="simdi"' : '') + '>' + tr(k) + (k === kademe ? '<span class="gizli"> sıradaki hedef</span>' : '') + '</li>';
+    }).join("");
+    $("kalan").textContent = d.acik === false ? "Erken kayıt kapandı."
+      : n >= hedef ? "Hedefe ulaştık. Çıkış çok yakın; liste hâlâ açık."
+      : kademe === hedef ? "Çıkışa " + tr(hedef - n) + " kişi kaldı."
+      : n === 0 ? "Liste yeni açıldı. İlk " + tr(kademe) + " sporcudan biri ol; " + tr(hedef) + " olunca çıkıyoruz."
+      : "Sıradaki hedef " + tr(kademe) + ": " + tr(kademe - n) + " kişi kaldı. " + tr(hedef) + " olunca çıkıyoruz.";
     var azalt = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var bas = performance.now(), ilk = Number($("sayi").getAttribute("data-n") || 0);
     $("sayi").setAttribute("data-n", n);
     (function adim(simdi) {
       var k = azalt ? 1 : Math.min(1, (simdi - bas) / 900), e = 1 - Math.pow(1 - k, 3);
-      $("sayi").textContent = Math.round(ilk + (n - ilk) * e).toLocaleString("tr-TR");
+      $("sayi").textContent = tr(Math.round(ilk + (n - ilk) * e));
       if (k < 1) requestAnimationFrame(adim);
     })(bas);
     requestAnimationFrame(function () { $("dolgu").style.width = Math.max(oran * 100, n > 0 ? 2 : 0) + "%"; });
